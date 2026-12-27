@@ -252,11 +252,14 @@ class ApplicationViewSet(
         # Don't use self.get_object as that checks for view_application permission
         # which the user might not have, even if they have access
         application = get_object_or_404(Application, slug=slug)
-        # If the current user is superuser, they can set `for_user`
         for_user = request.user
-        if request.user.is_superuser and "for_user" in request.query_params:
+        if "for_user" in request.query_params:
             try:
-                for_user = User.objects.filter(pk=request.query_params.get("for_user")).first()
+                for_user = (
+                    get_objects_for_user(request.user, "authentik_core.view_user_applications")
+                    .filter(pk=request.query_params.get("for_user"))
+                    .first()
+                )
             except ValueError:
                 raise ValidationError({"for_user": "for_user must be numerical"}) from None
             if not for_user:

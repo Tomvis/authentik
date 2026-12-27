@@ -126,6 +126,39 @@ class TestApplicationsAPI(APITestCase):
         self.assertEqual(body["passing"], False)
         self.assertEqual(body["messages"], ["dummy"])
 
+    def test_check_access_for_user(self):
+        """for_user checks the access of that user, not of the requesting user"""
+        user = create_test_user()
+        PolicyBinding.objects.create(target=self.allowed, user=user, order=0)
+        url = reverse("authentik_api:application-check-access", kwargs={"slug": self.allowed.slug})
+        requester = create_test_user()
+        requester.assign_perms_to_managed_role("authentik_core.view_user_applications")
+        self.client.force_login(requester)
+        self.assertFalse(self.client.get(url).json()["passing"])
+        response = self.client.get(url, {"for_user": user.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["passing"])
+
+    def test_check_access_for_user_denied(self):
+        """for_user requires the view_user_applications permission on that user"""
+        self.client.force_login(create_test_user())
+        response = self.client.get(
+            reverse("authentik_api:application-check-access", kwargs={"slug": self.allowed.slug}),
+            {"for_user": self.user.pk},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertJSONEqual(response.content, {"for_user": "User not found"})
+
+    def test_check_access_for_user_invalid(self):
+        """for_user must be numerical"""
+        self.client.force_login(self.user)
+        response = self.client.get(
+            reverse("authentik_api:application-check-access", kwargs={"slug": self.allowed.slug}),
+            {"for_user": "foo"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("for_user", response.json())
+
     def test_list_accessible(self):
         """Test listing applications the user passes policies for"""
         self.client.force_login(self.user)
