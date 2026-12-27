@@ -6,11 +6,13 @@ from django.test import TestCase
 from docker.models.containers import Container
 
 from authentik.blueprints.tests import reconcile_app
+from authentik.lib.generators import generate_id
 from authentik.outposts.apps import MANAGED_OUTPOST
 from authentik.outposts.controllers.base import ControllerException
 from authentik.outposts.controllers.docker import DockerClient, DockerController
 from authentik.outposts.models import DockerServiceConnection, Outpost, OutpostType
 from authentik.providers.proxy.controllers.docker import ProxyDockerController
+from authentik.providers.proxy.models import ProxyProvider
 
 
 class DockerControllerTests(TestCase):
@@ -71,6 +73,22 @@ class DockerControllerTests(TestCase):
         self.assertTrue(controller._comp_labels(container))
         container = Container(attrs={"Config": {"Labels": {"io.goauthentik.outpost-uuid": "foo"}}})
         self.assertTrue(controller._comp_labels(container))
+
+    def test_label_proxy_provider_updated(self):
+        """Saving a provider without changes doesn't change the labels"""
+        outpost = Outpost.objects.filter(managed=MANAGED_OUTPOST).first()
+        providers = [
+            ProxyProvider.objects.create(
+                name=generate_id(), external_host=f"https://{host}.example.com"
+            )
+            for host in ["a", "b", "c"]
+        ]
+        outpost.providers.add(*providers)
+        controller = ProxyDockerController(outpost, self.integration)
+        container = Container(attrs={"Config": {"Labels": controller._get_labels()}})
+        # PostgreSQL moves updated rows, which changes the order of unordered queries
+        providers[0].save()
+        self.assertFalse(controller._comp_labels(container))
 
     def test_port_valid(self):
         """Test port check"""

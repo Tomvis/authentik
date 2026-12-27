@@ -20,7 +20,9 @@ class ProxyDockerController(DockerController):
 
     def _get_labels(self) -> dict[str, str]:
         hosts = []
-        for proxy_provider in ProxyProvider.objects.filter(outpost__in=[self.outpost]):
+        for proxy_provider in ProxyProvider.objects.filter(outpost__in=[self.outpost]).order_by(
+            "pk"
+        ):
             proxy_provider: ProxyProvider
             external_host_name = urlparse(proxy_provider.external_host)
             hosts.append(f"`{external_host_name.netloc}`")
